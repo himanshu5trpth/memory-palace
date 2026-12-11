@@ -1,0 +1,11 @@
+{
+  "name": "memory-palace",
+  "version": "0.1.0",
+  "description": "Remember the right thing, not everything. Bitemporal neurosymbolic memory rooms with verifiable cascade erasure.",
+  "author": {
+    "name": "Himanshu Tripathi"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/himanshu5trpth/memory-palace",
+  "skills": ["./skills/palace", "./skills/memory-palace"]
+}

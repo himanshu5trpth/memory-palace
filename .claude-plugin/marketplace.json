@@ -1,0 +1,15 @@
+{
+  "name": "himanshu5trpth-memory-palace",
+  "owner": {
+    "name": "Himanshu Tripathi"
+  },
+  "plugins": [
+    {
+      "name": "memory-palace",
+      "source": "./",
+      "description": "Bitemporal neurosymbolic memory rooms with token-budgeted recall, Memory Court supersessions, and Forget Me Not cascade receipts.",
+      "version": "0.1.0",
+      "keywords": ["neurosymbolic-ai", "episodic-memory", "bitemporal", "mcp"]
+    }
+  ]
+}

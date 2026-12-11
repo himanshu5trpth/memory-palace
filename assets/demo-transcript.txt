@@ -1,0 +1,30 @@
+$ palace --no-color doctor
+{
+  "default_mode": "read-only (elephant librarian keeps keys holstered)",
+  "fts5_available": true,
+  "python": "3.11.18",
+  "sqlite_version": "3.54.1",
+  "status": "ok",
+  "version": "0.1.0"
+}
+
+$ palace --dry-run --no-color demo
+Memory Palace // Apollo Three-Sprint Resumption
+Librarian note: only the right alcoves were opened.
+  Secret patterns redacted on ingest : 1
+  Cross-room leakage blocked         : True (Access denied: principal 'sprint-copilot' cannot read room 'vault-private'.)
+  Memory Court supersession          : mem-s1-rest -> mem-s3-grpc (Replaced legacy REST v1 and retired temporary GraphQL shim.)
+  Time Travel (as-of 2026-02-10)     : 4 memories, 76/180 tokens
+    - [mem-s2-graphql] Sprint 2 Temporary GraphQL Shim (score=0.6324, tok=20)
+    - [mem-s1-rest] Sprint 1 API Gateway Choice (score=0.4581, tok=20)
+    - [mem-s1-pii-derived] Derived EU Shard Note (score=0.1197, tok=17)
+    - [mem-s1-pii] Sprint 1 Customer Debug Trace (score=0.09, tok=19)
+  Sprint 3 Recall (2026-03-10)       : 3 memories, 61/120 tokens
+    - [mem-s3-grpc] Sprint 3 OpenAPI + gRPC Standard (score=0.7149, tok=25)
+    - [mem-s1-pii] Sprint 1 Customer Debug Trace (score=0.09, tok=19)
+    - [mem-s1-pii-derived] Derived EU Shard Note (score=0.09, tok=17)
+  Forget Me Not receipt              : rcpt-e50e9ad74308 erased=['mem-s1-pii', 'mem-s1-pii-derived'] sha256=e50e9ad743086e4d...
+  Integrity check                    : ok=True
+
+$ palace --dry-run --format html --output dossier.html demo
+Wrote html output to dossier.html

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memory-palace"
+version = "0.1.0"
+description = "Bitemporal neurosymbolic episodic, semantic, and procedural memory with strict room isolation and verifiable cascade erasure."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [{name = "Himanshu Tripathi"}]
+keywords = ["neurosymbolic-ai", "episodic-memory", "bitemporal", "mcp", "agent-skills"]
+dependencies = []
+
+[project.optional-dependencies]
+dense = ["sentence-transformers>=2.6", "sqlite-vec>=0.1"]
+
+[project.scripts]
+palace = "memory_palace.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

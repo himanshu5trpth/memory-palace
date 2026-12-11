@@ -1,0 +1,15 @@
+{
+  "name": "himanshu5trpth-memory-palace",
+  "owner": {
+    "name": "Himanshu Tripathi"
+  },
+  "plugins": [
+    {
+      "name": "memory-palace",
+      "source": "./",
+      "description": "Bitemporal neurosymbolic memory rooms for Antigravity agents with MCP 2026 stdio server and verifiable cascade erasure.",
+      "version": "0.1.0",
+      "skills": ["./skills/palace", "./skills/memory-palace"]
+    }
+  ]
+}
