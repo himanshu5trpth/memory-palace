@@ -139,8 +139,15 @@ def pack_knapsack(items: list[dict[str, Any]], token_budget: int) -> tuple[list[
 class MemoryPalaceEngine:
     """Core neurosymbolic memory engine with strict room & bitemporal guarantees."""
 
-    def __init__(self, db_path: str | Path = ":memory:", workspace_root: Path | None = None) -> None:
-        self.storage = PalaceStorage(db_path)
+    def __init__(
+        self,
+        db_path: str | Path = ":memory:",
+        workspace_root: Path | None = None,
+        *,
+        dense: bool = False,
+        dense_model: str = "all-MiniLM-L6-v2",
+    ) -> None:
+        self.storage = PalaceStorage(db_path, dense=dense, dense_model=dense_model)
         self.policy = PolicyGate()
         self.workspace_root = (workspace_root or Path.cwd()).resolve()
         self._ngram_cache: dict[str, Counter[str]] = {}
@@ -365,14 +372,30 @@ class MemoryPalaceEngine:
 
         fts_scores = self.storage.fts_search(query, target_rooms, limit=max(24, len(valid_candidates) + 4))
         max_fts = max(fts_scores.values(), default=1.0) or 1.0
+        dense_scores = self.storage.dense_search(query, target_rooms, limit=max(24, len(valid_candidates) + 4))
+        max_dense = max(dense_scores.values(), default=1.0) or 1.0
+        use_dense = bool(dense_scores)
         q_ngrams = tokenize_ngrams(query)
 
         prelim: list[dict[str, Any]] = []
         for m in valid_candidates:
             bm25_norm = fts_scores.get(m["id"], 0.0) / max_fts
+            dense_norm = dense_scores.get(m["id"], 0.0) / max_dense if use_dense else 0.0
             cos = cosine_similarity(q_ngrams, self._get_ngrams(m))
-            base_score = 0.52 * cos + 0.38 * bm25_norm + 0.10 * float(m["confidence"])
-            prelim.append({**m, "base_score": base_score, "bm25": bm25_norm, "cosine": cos})
+            if use_dense:
+                # Blend dense semantic score with lexical FTS, local n-gram, and confidence.
+                base_score = 0.42 * dense_norm + 0.25 * bm25_norm + 0.23 * cos + 0.10 * float(m["confidence"])
+            else:
+                base_score = 0.52 * cos + 0.38 * bm25_norm + 0.10 * float(m["confidence"])
+            prelim.append(
+                {
+                    **m,
+                    "base_score": base_score,
+                    "bm25": round(bm25_norm, 4),
+                    "dense": round(dense_norm, 4),
+                    "cosine": round(cos, 4),
+                }
+            )
 
         prelim.sort(key=lambda x: x["base_score"], reverse=True)
         top_seeds = [p["id"] for p in prelim[:3] if p["base_score"] > 0.08]
@@ -399,6 +422,7 @@ class MemoryPalaceEngine:
             "tokens_used": used_tokens,
             "candidate_count": len(valid_candidates),
             "dropped_count": dropped,
+            "dense_enabled": self.storage._dense is not None,
             "results": packed,
         }
 

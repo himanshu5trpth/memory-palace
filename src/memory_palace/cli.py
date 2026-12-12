@@ -94,6 +94,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--quiet", action="store_true", help="Suppress stdout.")
     parser.add_argument("--dry-run", action="store_true", help="Preview mutations without writing.")
     parser.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")
+    parser.add_argument(
+        "--dense",
+        action="store_true",
+        help="Enable optional dense embeddings (requires memory-palace[dense]).",
+    )
+    parser.add_argument(
+        "--dense-model",
+        default="all-MiniLM-L6-v2",
+        help="Sentence-transformers model name when --dense is enabled.",
+    )
 
     sub = parser.add_subparsers(dest="command")
 
@@ -159,10 +169,37 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "doctor":
             conn = sqlite3.connect(":memory:")
             fts_ok = True
+            dense_available = False
+            dense_error = None
+            dense_active = False
+            dense_model = None
             try:
-                conn.execute("CREATE VIRTUAL TABLE _t USING fts5(x)")
-            except sqlite3.OperationalError:
-                fts_ok = False
+                try:
+                    conn.execute("CREATE VIRTUAL TABLE _t USING fts5(x)")
+                except sqlite3.OperationalError:
+                    fts_ok = False
+                try:
+                    from memory_palace.dense import dense_available as _dense_available
+
+                    dense_available = _dense_available()
+                except Exception as exc:  # pragma: no cover - defensive
+                    dense_error = str(exc)
+                if args.dense and dense_available:
+                    try:
+                        from memory_palace.dense import DenseBackend
+
+                        backend = DenseBackend(model_name=args.dense_model)
+                        backend.load_sqlite_vec(conn)
+                        backend.ensure_schema(conn)
+                        dense_active = True
+                        dense_model = backend.model_name
+                    except Exception as exc:
+                        dense_error = str(exc)
+                elif args.dense and not dense_available:
+                    dense_error = (
+                        "Dense embeddings requested but optional dependencies are not installed. "
+                        "Install with: pip install 'memory-palace[dense]'"
+                    )
             finally:
                 conn.close()
             payload = {
@@ -171,8 +208,13 @@ def main(argv: list[str] | None = None) -> int:
                 "python": sys.version.split()[0],
                 "sqlite_version": sqlite3.sqlite_version,
                 "fts5_available": fts_ok,
+                "dense_available": dense_available,
+                "dense_enabled": dense_active,
+                "dense_model": dense_model,
                 "default_mode": "read-only (elephant librarian keeps keys holstered)",
             }
+            if dense_error:
+                payload["dense_error"] = dense_error
             _emit(payload, args)
             return 0 if fts_ok else 1
 
@@ -191,7 +233,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "mcp":
             return serve_stdio(db_path=db_path)
 
-        engine = MemoryPalaceEngine(db_path=db_path)
+        engine = MemoryPalaceEngine(
+            db_path=db_path,
+            dense=bool(getattr(args, "dense", False)),
+            dense_model=getattr(args, "dense_model", "all-MiniLM-L6-v2"),
+        )
         try:
             if args.command == "inspect":
                 res = engine.inspect_palace(scope, room=args.room if "--room" in (argv or sys.argv) else None)
