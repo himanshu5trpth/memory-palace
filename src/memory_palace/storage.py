@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from memory_palace.dense import DenseBackend, dense_available
+
 JSONLD_CONTEXT: dict[str, Any] = {
     "@vocab": "https://memory-palace.dev/vocab#",
     "schema": "https://schema.org/",
@@ -36,12 +38,29 @@ def utc_now_iso() -> str:
 class PalaceStorage:
     """SQLite WAL + FTS5 persistence layer for Memory Palace."""
 
-    def __init__(self, db_path: str | Path = ":memory:") -> None:
+    def __init__(
+        self,
+        db_path: str | Path = ":memory:",
+        *,
+        dense: bool = False,
+        dense_model: str = "all-MiniLM-L6-v2",
+    ) -> None:
         self.db_path = str(db_path)
+        self.dense_enabled = bool(dense)
+        self._dense: DenseBackend | None = None
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        if self.dense_enabled:
+            if not dense_available():
+                self.conn.close()
+                raise RuntimeError(
+                    "Dense embeddings requested but optional dependencies are not installed. "
+                    "Install with: pip install 'memory-palace[dense]'"
+                )
+            self._dense = DenseBackend(model_name=dense_model)
+            self._dense.load_sqlite_vec(self.conn)
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -130,6 +149,8 @@ class PalaceStorage:
             );
             """
         )
+        if self._dense is not None:
+            self._dense.ensure_schema(self.conn)
         self.conn.commit()
 
     def close(self) -> None:
@@ -198,6 +219,13 @@ class PalaceStorage:
                     " ".join(record.get("tags", [])),
                 ),
             )
+            if self._dense is not None:
+                self._dense.upsert(
+                    self.conn,
+                    record["id"],
+                    record["room"],
+                    f"{record['title']} {record['content']} {' '.join(record.get('tags', []))}",
+                )
 
     def upsert_hyperedge(self, edge_id: str, room: str, relation: str, node_ids: list[str], weight: float = 1.0) -> None:
         with self.conn:
@@ -276,6 +304,28 @@ class PalaceStorage:
         # SQLite bm25() returns negative scores where more negative is better.
         return {str(r["id"]): max(0.0, -float(r["rank"])) for r in rows}
 
+    def dense_search(self, query_text: str, rooms: tuple[str, ...], limit: int = 24) -> dict[str, float]:
+        if self._dense is None:
+            return {}
+        return self._dense.search(self.conn, query_text, rooms, limit=limit)
+
+    def dense_status(self) -> dict[str, Any]:
+        available = dense_available()
+        enabled = self._dense is not None
+        status: dict[str, Any] = {
+            "dense_available": available,
+            "dense_enabled": enabled,
+        }
+        if enabled:
+            status["dense_model"] = self._dense.model_name
+            status["dense_dimension"] = self._dense.dimension
+            try:
+                count = self.conn.execute("SELECT COUNT(*) FROM memory_vec").fetchone()[0]
+                status["dense_indexed_count"] = int(count)
+            except Exception:
+                status["dense_indexed_count"] = 0
+        return status
+
     def record_supersession(self, sup_id: str, room: str, old_id: str, new_id: str, reason: str) -> None:
         with self.conn:
             self.conn.execute("UPDATE memories SET superseded_by = ? WHERE id = ?", (new_id, old_id))
@@ -312,6 +362,8 @@ class PalaceStorage:
                 f"DELETE FROM memories_fts WHERE room = ? AND id IN ({placeholders})",
                 (room, *unique_ids),
             )
+            if self._dense is not None:
+                self._dense.delete_ids(self.conn, unique_ids)
             self.conn.execute(
                 f"DELETE FROM supersessions WHERE room = ? AND (old_id IN ({placeholders}) OR new_id IN ({placeholders}))",
                 (room, *unique_ids, *unique_ids),
